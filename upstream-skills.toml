@@ -8,7 +8,7 @@ commit = "7739eaed7f8f3915437a8def198a6d0d7206dbc7"
 name = "domain-modeling"
 repository = "mattpocock/skills"
 path = "skills/engineering/domain-modeling"
-commit = "2b7ab8c9471fad3fca0a9c0c9e1f52153408172b"
+commit = "8755a4c96542ff9da36645553da16948ca9f77f1"
 
 [[skills]]
 name = "grafana-cli"
