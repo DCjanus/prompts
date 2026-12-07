@@ -9,7 +9,7 @@ description: 为项目厘清有歧义的领域术语与边界，或编写、修�
 
 ## 文件结构
 
-大多数仓库只有一个上下文：
+大多数仓库只有一个领域驱动设计（DDD）中的[限界上下文](https://martinfowler.com/bliki/BoundedContext.html)：
 
 ```text
 /

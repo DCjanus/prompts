@@ -3,14 +3,14 @@
 # /// script
 # requires-python = ">=3.15"
 # dependencies = [
-#     "blake3>=1.0.11",
+#     "blake3>=1.0.12",
 #     "duckdb>=2.0.1",
 #     "fonttools>=4.69.1",
 #     "google-api-python-client>=2.203.0",
 #     "google-auth-httplib2>=0.4.4",
 #     "google-auth-oauthlib>=1.5.0",
 #     "gql[httpx2]>=4.4.0",
-#     "httpx2>=2.17.1",
+#     "httpx2>=2.18.0",
 #     "httpxyz>=0.42.1",
 #     "kittytgp>=0.0.3",
 #     "markdown-it-py>=4.3.0",

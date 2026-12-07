@@ -2,7 +2,7 @@
 # /// script
 # requires-python = ">=3.15"
 # dependencies = [
-#     "httpx2>=2.17.1",
+#     "httpx2>=2.18.0",
 #     "pydantic>=2.14.4",
 #     "rich>=15.0.0",
 #     "tomli-w>=1.2.0",

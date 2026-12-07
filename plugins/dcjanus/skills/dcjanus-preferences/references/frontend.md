@@ -15,6 +15,7 @@
 - shadcn/ui 优先选择基于 Radix Primitives 的版本，复用其键盘交互和焦点管理等无障碍基础能力。
 - 如果混用组件来源，同一类控件只选择一个来源，并统一颜色、字重、圆角、间距和焦点样式等设计 token。即使用了组件库，也要检查页面自身的语义、标签、键盘操作、焦点顺序和可见焦点。
 - 图标默认统一使用 [Lucide](https://lucide.dev/guide/react/) 的 `lucide-react`，按名称导入用到的图标，统一尺寸与描边风格。装饰图标对辅助技术隐藏，仅图标按钮提供可访问名称；品牌标识等缺失图形可单独补充，不因此再引入一整套通用图标库。
+- 当图标动效能帮助用户理解操作时，可在少数控件中试用 [Kubai Icons](https://icons.kubai.design/docs/react/)，优先选用 `kubai-icons-react/line` 并匹配项目的尺寸与描边。在实际控件尺寸下验证静态辨识度、悬停、键盘焦点和减少动态效果时的表现。在 shadcn/ui 按钮或菜单项里，通过 [父控件触发动效](https://icons.kubai.design/docs/guides/shadcn-ui/)。
 - 动画优先复用组件已有行为和 CSS transition；需要进入／退出、布局、手势或编排动画时，统一使用 [Motion for React](https://motion.dev/docs/react)（`motion` 包、`motion/react` 入口）。尊重 `prefers-reduced-motion`，按需通过 [useReducedMotion](https://motion.dev/docs/react-use-reduced-motion) 调整或关闭动画。
 - 表格列宽调整使用 [TanStack Table 的列宽能力](https://tanstack.com/table/latest/docs/framework/react/guide/column-sizing)。需要用户拖动调整页面分栏尺寸时，优先使用 [react-resizable-panels](https://github.com/bvaughn/react-resizable-panels)；使用 shadcn/ui 的项目优先复用其 [Resizable](https://ui.shadcn.com/docs/components/radix/resizable) 封装，保持设计 token 和键盘操作一致。普通响应式布局使用 CSS Grid／Flex，不为静态布局引入分栏库。
 - 列表排序、看板及跨容器拖放优先使用 [dnd-kit](https://dndkit.com/react/quickstart/)，结合现有组件和设计 token 实现界面；表格行列排序由 TanStack Table 管理顺序状态，拖放交互结合 dnd-kit，参考其 [官方示例](https://tanstack.com/table/latest/docs/framework/react/examples/column-dnd)。按所选版本使用对应文档与 API，避免混用新旧包体系；支持指针、触摸和键盘操作，并提供可理解的操作提示与结果反馈。Motion 的拖动手势用于视觉交互，业务排序和投放逻辑由 dnd-kit 负责。
