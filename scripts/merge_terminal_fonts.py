@@ -3,7 +3,7 @@
 # /// script
 # requires-python = ">=3.15"
 # dependencies = [
-#     "blake3>=1.0.11",
+#     "blake3>=1.0.12",
 #     "fonttools>=4.69.1",
 #     "rich>=15.0.0",
 #     "typer>=0.29.3",
