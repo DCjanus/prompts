@@ -1,16 +1,4 @@
 [[skills]]
-name = "grill-me"
-repository = "mattpocock/skills"
-path = "skills/productivity/grilling"
-commit = "72188b29f453b07d5759c56e303e1542cb1cea92"
-
-[[skills]]
-name = "domain-modeling"
-repository = "mattpocock/skills"
-path = "skills/engineering/domain-modeling"
-commit = "64dedfb8f9e7fa11ecdac4d0a3d11f26feabb390"
-
-[[skills]]
 name = "grafana-cli"
 repository = "grafana/gcx"
 path = "claude-plugin/skills/gcx"
