@@ -45,4 +45,4 @@ agy plugin install https://github.com/DCjanus/prompts/tree/master/plugins/dcjanu
 
 ## 第三方来源
 
-- [grafana-cli](plugins/dcjanus/skills/grafana-cli/SKILL.md) 复用 Grafana 官方 [gcx skill](https://github.com/grafana/gcx/blob/4a09aade75c7edc4faf5e4b69861dc1f9b524c28/claude-plugin/skills/gcx/SKILL.md)，按 [Apache License 2.0](plugins/dcjanus/licenses/grafana-cli/LICENSE) 分发。
+- [grafana-cli](plugins/dcjanus/skills/grafana-cli/SKILL.md) 复用 Grafana 官方 [gcx skill](https://github.com/grafana/gcx/blob/5d2637ac3e4c378ad947e2c6934d3767d77a7c1a/claude-plugin/skills/gcx/SKILL.md)，按 [Apache License 2.0](plugins/dcjanus/licenses/grafana-cli/LICENSE) 分发。

@@ -2,4 +2,4 @@
 name = "grafana-cli"
 repository = "grafana/gcx"
 path = "claude-plugin/skills/gcx"
-commit = "4a09aade75c7edc4faf5e4b69861dc1f9b524c28"
+commit = "5d2637ac3e4c378ad947e2c6934d3767d77a7c1a"

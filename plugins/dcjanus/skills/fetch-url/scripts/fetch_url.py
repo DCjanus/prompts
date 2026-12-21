@@ -3,10 +3,10 @@
 # /// script
 # requires-python = ">=3.15"
 # dependencies = [
-#     "playwright>=1.65.3",
+#     "playwright>=1.66.1",
 #     "rich>=15.0.0",
 #     "trafilatura>=2.4.0",
-#     "typer>=0.29.3",
+#     "typer>=0.29.5",
 # ]
 # ///
 

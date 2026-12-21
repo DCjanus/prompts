@@ -1,7 +1,7 @@
 Grafana gcx Agent Skill
 Source: https://github.com/grafana/gcx
 Skill: claude-plugin/skills/gcx/SKILL.md
-Commit: 4a09aade75c7edc4faf5e4b69861dc1f9b524c28
+Commit: 5d2637ac3e4c378ad947e2c6934d3767d77a7c1a
 Copyright Grafana Labs and gcx contributors.
 
 references/gcx.md is an unmodified copy of the upstream gcx skill.
