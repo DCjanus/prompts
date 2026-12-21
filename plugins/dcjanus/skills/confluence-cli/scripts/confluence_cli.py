@@ -3,10 +3,10 @@
 # requires-python = ">=3.15"
 # dependencies = [
 #     "httpxyz>=0.42.1",
-#     "markdown-it-py>=4.3.0",
+#     "markdown-it-py>=4.4.0",
 #     "pydantic>=2.14.4",
 #     "rich>=15.0.0",
-#     "typer>=0.29.3",
+#     "typer>=0.29.5",
 # ]
 # ///
 """Confluence CLI 工具入口。"""

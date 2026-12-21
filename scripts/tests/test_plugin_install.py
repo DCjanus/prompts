@@ -169,8 +169,7 @@ def test_git_marketplace_installs_complete_plugin_and_updates_same_version(tmp_p
         assert (cache / "skills" / relative).read_bytes() == (
             packaged_skills / relative
         ).read_bytes()
-    assert (cache / "licenses/grill-me/LICENSE").is_file()
-    assert (cache / "licenses/domain-modeling/LICENSE").is_file()
+    assert (cache / "licenses/grafana-cli/LICENSE").is_file()
     listing = asyncio.run(list_skills_from_app_server(tmp_path, environment))
     discovered = [
         skill

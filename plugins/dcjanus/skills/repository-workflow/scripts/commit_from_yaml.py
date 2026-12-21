@@ -3,10 +3,10 @@
 # /// script
 # requires-python = ">=3.15"
 # dependencies = [
-#     "openai-codex>=0.174.0",
+#     "openai-codex>=0.179.0",
 #     "pydantic>=2.14.4",
-#     "pyyaml>=6.0.4",
-#     "typer>=0.29.3",
+#     "pyyaml>=6.0.5",
+#     "typer>=0.29.5",
 # ]
 # ///
 

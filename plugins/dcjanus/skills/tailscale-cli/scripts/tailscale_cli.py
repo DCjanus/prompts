@@ -3,8 +3,8 @@
 # /// script
 # requires-python = ">=3.15"
 # dependencies = [
-#     "httpx2>=2.18.0",
-#     "typer>=0.29.3",
+#     "httpx2>=2.18.1",
+#     "typer>=0.29.5",
 # ]
 # ///
 

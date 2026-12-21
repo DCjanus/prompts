@@ -131,9 +131,9 @@ class UpstreamSkillsTest(unittest.TestCase):
 
     def test_fetch_sends_resolved_token_in_authorization_header(self) -> None:
         skill = upstream_skills.TrackedSkill(
-            name="domain-modeling",
-            repository="mattpocock/skills",
-            path="skills/engineering/domain-modeling",
+            name="example-domain",
+            repository="example/skills",
+            path="skills/engineering/example-domain",
             commit="a" * 40,
         )
         response = mock.MagicMock()
@@ -185,9 +185,9 @@ class UpstreamSkillsTest(unittest.TestCase):
     def test_load_manifest_and_detect_changed_skill(self) -> None:
         manifest_text = """
 [[skills]]
-name = "grilling"
-repository = "mattpocock/skills"
-path = "skills/productivity/grilling"
+name = "example-productivity"
+repository = "example/skills"
+path = "skills/productivity/example-productivity"
 commit = "1111111111111111111111111111111111111111"
 """
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -200,15 +200,15 @@ commit = "1111111111111111111111111111111111111111"
                 lambda _: "2222222222222222222222222222222222222222",
             )
 
-        self.assertEqual(skills[0].name, "grilling")
+        self.assertEqual(skills[0].name, "example-productivity")
         self.assertEqual(reports[0].status, "changed")
         self.assertTrue(reports[0].needs_attention)
 
     def test_matching_commit_is_current(self) -> None:
         skill = upstream_skills.TrackedSkill(
-            name="domain-modeling",
-            repository="mattpocock/skills",
-            path="skills/engineering/domain-modeling",
+            name="example-domain",
+            repository="example/skills",
+            path="skills/engineering/example-domain",
             commit="a" * 40,
         )
 
@@ -219,9 +219,9 @@ commit = "1111111111111111111111111111111111111111"
 
     def test_lookup_failure_needs_attention(self) -> None:
         skill = upstream_skills.TrackedSkill(
-            name="grilling",
-            repository="mattpocock/skills",
-            path="skills/productivity/grilling",
+            name="example-productivity",
+            repository="example/skills",
+            path="skills/productivity/example-productivity",
             commit="a" * 40,
         )
 

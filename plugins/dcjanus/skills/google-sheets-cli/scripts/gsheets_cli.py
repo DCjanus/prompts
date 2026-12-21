@@ -2,11 +2,11 @@
 # /// script
 # requires-python = ">=3.15"
 # dependencies = [
-#     "google-api-python-client>=2.203.0",
+#     "google-api-python-client>=2.204.1",
 #     "google-auth-httplib2>=0.4.4",
-#     "google-auth-oauthlib>=1.5.0",
+#     "google-auth-oauthlib>=1.6.0",
 #     "rich>=15.0.0",
-#     "typer>=0.29.3",
+#     "typer>=0.29.5",
 # ]
 # ///
 """Google Sheets CLI for Codex skills."""
