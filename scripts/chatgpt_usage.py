@@ -4,8 +4,8 @@
 # requires-python = ">=3.15"
 # dependencies = [
 #     "duckdb>=2.0.1",
-#     "kittytgp>=0.0.3",
-#     "resvg-py>=0.5.0",
+#     "kittytgp>=0.0.7",
+#     "resvg-py>=0.6.0",
 #     "rich>=15.0.0",
 #     "typer>=0.29.5",
 # ]
