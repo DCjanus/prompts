@@ -332,3 +332,59 @@ def test_github_token_is_used_when_gh_token_is_unset(
     monkeypatch.setenv("GITHUB_TOKEN", "github-token")
 
     assert github_actions_wait.resolve_token("github.com") == "github-token"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Listening for events.",
+        "Listening for events on a new subscription.",
+        '{"type":"check"}',
+    ],
+)
+def test_pr_wakeup_during_snapshot(tmp_path, monkeypatch, line):
+    gh = tmp_path / "gh"
+    gh.write_text(f"#!/bin/sh\necho '{line}' >&2\nexec /bin/sleep 20\n")
+    gh.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setenv("GH_TOKEN", "test")
+    monkeypatch.setenv("GH_HOST", "github.com")
+    states = iter(["pending", "success"])
+    monkeypatch.setattr(
+        github_actions_wait, "snapshot", lambda *a, **kw: {"state": next(states)}
+    )
+    assert (
+        github_actions_wait.main(
+            [
+                "--repo",
+                "a/b",
+                "--pr",
+                "5",
+                "--events",
+                "--interval",
+                "10",
+                "--timeout",
+                "2",
+            ]
+        )
+        == 0
+    )
+
+
+@pytest.mark.parametrize(
+    "args",
+    [["--repo", "a/b", "--job", "1"], ["--repo", "example.org/a/b", "--pr", "1"]],
+)
+def test_events_require_github_pr(args):
+    with pytest.raises(SystemExit) as exc:
+        github_actions_wait.main([*args, "--events"])
+    assert exc.value.code == 2
+
+
+def test_events_fall_back_without_gh(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path))
+    with github_actions_wait.pr_notifications(
+        github_actions_wait.RepoRef("a", "b", "github.com"), 1
+    ) as changed:
+        assert changed is None
+    assert "--events" in github_actions_wait.build_parser().format_help()

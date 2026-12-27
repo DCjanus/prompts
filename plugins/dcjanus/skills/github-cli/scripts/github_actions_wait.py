@@ -4,7 +4,7 @@
 # dependencies = []
 # ///
 
-"""Low-noise, read-only waiting for GitHub Actions runs, jobs, and PR checks."""
+"""Low-noise waiting for GitHub Actions runs, jobs, and PR checks."""
 
 from __future__ import annotations
 
@@ -15,8 +15,10 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, TextIO
@@ -420,6 +422,57 @@ def terminal_exit(state: str) -> int | None:
     }.get(state)
 
 
+@contextmanager
+def pr_notifications(repo: RepoRef, number: int) -> Iterator[threading.Event | None]:
+    """合并事件和连接就绪通知，监听失败时继续定时查询。"""
+    command = [
+        "gh",
+        "event",
+        "listen",
+        "--follow",
+        "--resource",
+        f"https://github.com/{repo.full_name}/pull/{number}",
+        "--event",
+        "com.github.pull_request.check_suite.status.changed.v1",
+        "--event",
+        "com.github.pull_request.head.changed.v1",
+    ]
+    try:
+        process = subprocess.Popen(
+            command,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        )
+    except OSError:
+        print("Cannot start gh event listen; polling only.", file=sys.stderr)
+        yield None
+        return
+
+    changed = threading.Event()
+
+    def drain() -> None:
+        """连接期间也持续读取，避免 API 查询时错过通知。"""
+        assert process.stdout is not None
+        for line in process.stdout:
+            if line.startswith((b"Listening for events", b"{")):
+                changed.set()
+
+    with process:
+        reader = threading.Thread(target=drain, daemon=True)
+        reader.start()
+        try:
+            yield changed
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+            reader.join()
+
+
 def wait_for_target(
     api: Any,
     target: Target,
@@ -428,6 +481,7 @@ def wait_for_target(
     timeout: float,
     fail_fast: bool,
     emitter: Emitter,
+    changed: threading.Event | None = None,
     monotonic: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
 ) -> int:
@@ -447,7 +501,13 @@ def wait_for_target(
             previous_error = None
             if (code := terminal_exit(current["state"])) is not None:
                 return code
-            delay = interval
+            remaining = timeout - (monotonic() - started)
+            delay = min(interval, max(0.0, remaining))
+            if changed is not None:
+                changed.wait(delay)
+                changed.clear()
+            else:
+                sleep(delay)
         except RetryableApiError as error:
             signature = str(error)
             if signature != previous_error:
@@ -459,8 +519,8 @@ def wait_for_target(
                 )
                 previous_error = signature
             delay = error.retry_after if error.retry_after is not None else interval
-        remaining = timeout - (monotonic() - started)
-        sleep(min(delay, max(0.0, remaining)))
+            remaining = timeout - (monotonic() - started)
+            sleep(min(delay, max(0.0, remaining)))
 
 
 def run_guarded(
@@ -510,6 +570,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--job-name", action="append", default=[], metavar="GLOB")
     parser.add_argument("--check", action="append", default=[], metavar="GLOB")
     parser.add_argument("--fail-fast", action="store_true")
+    parser.add_argument(
+        "--events",
+        action="store_true",
+        help="Create or reuse a github.com PR subscription to wake polling early (requires --pr; default: polling only)",
+    )
     parser.add_argument("--interval", type=parse_duration, default=30.0)
     parser.add_argument("--timeout", type=parse_duration, default=1800.0)
     parser.add_argument("--format", choices=("human", "ndjson"), default="human")
@@ -527,6 +592,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.fail_fast and args.pr is None:
         parser.error("--fail-fast requires --pr")
     repo = parse_repo(args.repo)
+    if args.events and (args.pr is None or repo.hostname != "github.com"):
+        parser.error("--events requires --pr on github.com")
     if args.run is not None:
         target = Target("run", args.run, tuple(args.job_name))
     elif args.job is not None:
@@ -537,14 +604,18 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     def operation() -> int:
         api = GitHubApi(repo, resolve_token(repo.hostname))
-        return wait_for_target(
-            api,
-            target,
-            interval=args.interval,
-            timeout=args.timeout,
-            fail_fast=args.fail_fast,
-            emitter=emitter,
-        )
+        with (
+            pr_notifications(repo, target.identifier) if args.events else nullcontext()
+        ) as changed:
+            return wait_for_target(
+                api,
+                target,
+                interval=args.interval,
+                timeout=args.timeout,
+                fail_fast=args.fail_fast,
+                emitter=emitter,
+                changed=changed,
+            )
 
     return run_guarded(operation, emitter, target)
 
