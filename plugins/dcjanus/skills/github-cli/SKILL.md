@@ -11,6 +11,7 @@ description: 使用 gh 查看或管理 GitHub 的 repo、Issue、PR、comment、
 
 - 常规操作优先使用 `gh`，不确定能力时从对应命令的 `--help` 查询；机器可读输出使用 `--json`。
 - 持续等待 workflow、job 或 PR checks 时读取 [Actions 等待](references/actions-wait.md)，使用统一脚本，不自行轮询。
+- 等待 PR 反馈或需要更快感知 CI 完成时，参见 [PR 事件监听](references/actions-wait.md#可选的-pr-事件监听)。默认保留轮询，允许创建订阅时可用 `--events` 加速 PR checks。
 - 用户明确要求个人合并策略时使用 [dcjanus-merge-policy](../dcjanus-merge-policy/SKILL.md)。
 
 ## 创建与更新前

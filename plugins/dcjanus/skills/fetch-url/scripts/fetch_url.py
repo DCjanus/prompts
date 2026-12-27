@@ -6,7 +6,7 @@
 #     "playwright>=1.66.1",
 #     "rich>=15.0.0",
 #     "trafilatura>=2.4.0",
-#     "typer>=0.29.5",
+#     "typer>=0.30.1",
 # ]
 # ///
 

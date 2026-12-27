@@ -1,6 +1,6 @@
 # GitHub Actions 等待
 
-当 Agent 需要阻塞等待 GitHub Actions，并希望获得低噪声输出、统一超时或稳定退出码时，使用 `scripts/github_actions_wait.py`。脚本只读取 GitHub 状态，不会取消、重跑 workflow，也不会修改 PR 或 check。
+当 Agent 需要阻塞等待 GitHub Actions，并希望获得低噪声输出、统一超时或稳定退出码时，使用 `scripts/github_actions_wait.py`。默认模式只读取 GitHub 状态，不会取消、重跑 workflow，也不会修改 PR 或 check。
 
 ## 选择原则
 
@@ -8,7 +8,7 @@
 - 人工观察 PR checks：可使用 `gh pr checks --watch --fail-fast`。
 - Agent 阻塞等待、单 job、按名称筛选、超时控制、NDJSON 或只在状态变化时输出：使用本脚本。
 
-脚本轮询 REST API，不是真正的 webhook 事件流。两次轮询之间出现又消失的状态可能不可见，事件时间表示脚本观察到状态的时间，而不是 GitHub 服务端状态产生的时间。
+脚本默认轮询 REST API。两次轮询之间出现又消失的状态可能不可见，事件时间表示脚本观察到状态的时间，而不是 GitHub 服务端状态产生的时间。
 
 ## 命令接口
 
@@ -82,3 +82,23 @@ PR 模式同时读取 head SHA 的 check runs 和 commit statuses。未知的新
 - [Get the combined status for a specific reference](https://docs.github.com/en/rest/commits/statuses#get-the-combined-status-for-a-specific-reference)
 - [REST API conditional requests](https://docs.github.com/en/rest/guides/best-practices-for-using-the-rest-api#use-conditional-requests-if-appropriate)
 - [GitHub Enterprise Server API version](https://docs.github.com/en/enterprise-server/rest/about-the-rest-api/api-versions)
+
+## 可选的 PR 事件监听
+
+需要更快发现 CI 结果且允许创建订阅时，运行 `./scripts/github_actions_wait.py --repo owner/repo --pr 789 --events`。仅适用于 github.com。脚本通过 [gh event listen](https://cli.github.com/manual/gh_event_listen) 创建或复用账号订阅，退出时停止本地监听，保留订阅自然到期（24 小时）。
+
+首次立即查状态，收到连接就绪提示（包括重连）、head 变化或 check suite 完成事件时提前复查。事件只触发查询，结果仍由当前 head 的 checks 和 commit statuses 决定。监听不可用、漏报或 gh 提示格式变化时仍按原间隔查询。API 要求的退避不会被事件打断。
+
+默认间隔 30 秒，开启事件可能增加请求量。可用 `--interval 2m` 减少空闲查询，但没有事件的变化可能要等两分钟才会发现。超时仍以 `--timeout` 为准。
+
+## 等待 PR 反馈
+
+只关心连接后下一次 Review 或普通评论时，直接使用以下命令（需要允许创建订阅）。
+
+```bash
+gh event listen --resource "$PR_URL" --timeout 30m \
+  --event com.github.pull_request.review.submitted.v1 \
+  --event com.github.pull_request.comment.created.v1
+```
+
+若要跟进从某次提交开始的全部反馈，先建立 `--follow` 监听，连接就绪后、每次重连后及定期按已处理的 ID 补查历史。分别分页读取 `pulls/NUMBER/reviews`、`issues/NUMBER/comments` 和 `pulls/NUMBER/comments`（均相对 `repos/OWNER/REPO/`）。普通评论事件不覆盖行内评论。事件可能重复，断线期间不补发，已删除内容也可能无法恢复。判断是否批准或合并时重新查询当前 PR，勿以收到事件为准。

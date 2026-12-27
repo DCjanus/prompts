@@ -4,7 +4,7 @@
 # dependencies = [
 #     "pyyaml>=6.0.5",
 #     "rich>=15.0.0",
-#     "typer>=0.29.5",
+#     "typer>=0.30.1",
 # ]
 # ///
 """输出中文 GitHub issue/PR 创建前静态检查摘要。"""
