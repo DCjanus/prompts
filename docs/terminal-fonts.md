@@ -44,6 +44,15 @@
 printf '%s\n' '|中文测试|' '|✅❌✅❌|' '|12345678|' '你好，世界。测试：ABC！' '⚙ ⚙️ ⚠ ⚠️ 🚀 📦'
 ```
 
+### 为什么不内嵌彩色 Emoji
+
+为了统一不同平台的 Emoji 外观，我们曾尝试把 Noto Color Emoji 位图嵌入主字体。虽然 [OpenType 规范](https://learn.microsoft.com/en-us/typography/opentype/spec/sbix)允许 `sbix` 只为部分字形提供位图，但在 macOS 上测试 Ghostty 1.4.0 时遇到了两个独立问题。
+
+- 正文变细、中文标点放大。该版本的 Ghostty 在 Core Text 渲染路径中，只要字体含有 `sbix` 表，就把没有位图的普通字形也当作彩色字形处理。这个假设的背景见 [Ghostty #1803](https://github.com/ghostty-org/ghostty/pull/1803)。
+- ✅ 和 ❌ 显示为空白。实验字体中的这两个字形只有位图，缺少矢量轮廓。Core Text 能绘制位图，却返回了空的字形边界。补充占位轮廓后边界恢复为非零，但仍可能裁切位图，也无法解决正文被误判的问题。
+
+因此保留系统字体回退。将来若要重新考虑内嵌位图，先确认目标终端能逐字形判断是否有彩色位图，再用上面的样例在常用字号下对照回退版，检查正文粗细、标点大小、连续 Emoji 的位置和裁切情况，以及表格列对齐。
+
 ## 上游更新与发布
 
 [terminal-fonts.toml](../terminal-fonts.toml) 固定已验收的来源 tag、资产名和 GitHub 提供的 SHA-256 摘要；`observed_latest` 单独记录已检查过的上游 latest 发布 ID。当前 Lilex 构建采用已验收的 `2.700`；上游较晚发布的 `2.630` 虽然版本号更低，代码实际更新，因此不根据版本号大小判断更新。
