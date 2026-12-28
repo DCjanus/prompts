@@ -228,7 +228,8 @@ def notes(
         raise typer.BadParameter("需要完整 commit SHA 和 64 位构建输入指纹")
     with zipfile.ZipFile(bundle) as archive:
         report = json.loads(archive.read("build-report.json"))
-        fonts = tomllib.loads(archive.read("terminal-fonts.toml").decode())["fonts"]
+        manifest = tomllib.loads(archive.read("terminal-fonts.toml").decode())
+        fonts = manifest["fonts"]
     lines = [
         f"{report['family']} 终端字体，包含 Regular、Bold、Italic、Bold Italic 四个样式。",
         "",
@@ -243,6 +244,11 @@ def notes(
     for font in fonts:
         url = f"https://github.com/{font['repository']}/releases/tag/{quote(font['tag'], safe='')}"
         lines.append(f"- {labels[font['name']]}：[{font['tag']}]({url})")
+    if emoji := manifest.get("emoji"):
+        version = emoji["unicode"]
+        lines.append(
+            f"- [Unicode {version} Emoji 属性](https://www.unicode.org/Public/{version}/ucd/emoji/emoji-data.txt)，默认彩色字符由系统回退字体显示。"
+        )
     lines.extend(
         [
             "",
@@ -269,6 +275,16 @@ def notes(
     console.print(f"已生成中文 release 说明：{output}")
 
 
+def download(url: str, path: Path, expected: str) -> None:
+    hasher = hashlib.sha256()
+    with urlopen(url, timeout=60) as response, path.open("wb") as target:  # noqa: S310
+        while chunk := response.read(1024 * 1024):
+            hasher.update(chunk)
+            target.write(chunk)
+    if hasher.hexdigest() != expected:
+        raise ValueError(f"{path.name}: 下载校验失败")
+
+
 @app.command()
 def fetch(
     output_dir: Annotated[
@@ -291,14 +307,8 @@ def fetch(
             if not url.startswith(expected):
                 raise ValueError("资产不是预期的 GitHub 下载地址")
             archive = staging / font["asset"]
-            hasher = hashlib.sha256()  # 匹配 GitHub 提供的资产摘要。
             console.print(f"下载 {font['name']} {font['tag']}…")
-            with urlopen(url, timeout=60) as response, archive.open("wb") as target:  # noqa: S310
-                while chunk := response.read(1024 * 1024):
-                    hasher.update(chunk)
-                    target.write(chunk)
-            if hasher.hexdigest() != font["sha256"]:
-                raise ValueError(f"{font['name']}: 下载校验失败")
+            download(url, archive, font["sha256"])
             directory = staging / font["name"]
             directory.mkdir()
             with zipfile.ZipFile(archive) as bundle:
@@ -309,7 +319,16 @@ def fetch(
                         (directory / Path(member).name).open("wb") as target,
                     ):
                         shutil.copyfileobj(source, target)
+        emoji = tomllib.loads(manifest.read_text())["emoji"]
+        version = quote(emoji["unicode"], safe="")
+        data = staging / "emoji-data.txt"
+        download(
+            f"https://www.unicode.org/Public/{version}/ucd/emoji/emoji-data.txt",
+            data,
+            emoji["sha256"],
+        )
         output_dir.mkdir(parents=True)
+        shutil.copyfile(data, output_dir / data.name)
         for font in fonts:
             name = font["name"]
             shutil.copytree(staging / name, output_dir / name)

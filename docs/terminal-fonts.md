@@ -6,11 +6,11 @@
 
 我希望同时使用 Lilex 的西文字形和更纱 Term SC 的中文与框线，并让普通、粗体、斜体和粗斜体保持一致。Zed 虽然支持后备字体，但不能按字符范围指定字体；相关的 [symbol map 功能请求](https://github.com/zed-industries/zed/issues/4979)仍未实现。Ghostty 的 `font-codepoint-map` 可以指定范围，但[映射字符不会根据文本样式选择对应的字体样式](https://github.com/ghostty-org/ghostty/blob/main/src/font/CodepointResolver.zig)，因此粗体或斜体可能无法正常显示。
 
-将两套字体合并为一个包含四种样式的字体家族后，编辑器和终端可以直接选择这个家族，无需依赖字符映射来组合字形。
+将三套字体合并为一个包含四种样式的字体家族后，编辑器和终端可以直接选择这个家族，无需依赖字符映射来组合字形。
 
 ## 下载与安装
 
-从 [固定字体 release](https://github.com/DCjanus/prompts/releases/tag/terminal-fonts-latest) 下载 `terminal-fonts.zip`。解压后将四个 `.ttf` 安装到 macOS 的 `~/Library/Fonts/`；其他系统按其字体安装方式处理。压缩包还包含来源清单、构建报告、三份 OFL 许可证和 `ghostty.font.conf`。
+从 [固定字体 release](https://github.com/DCjanus/prompts/releases/tag/terminal-fonts-latest) 下载 `terminal-fonts.zip`。解压后将四个 `.ttf` 安装到 macOS 的 `~/Library/Fonts/`；其他系统按其字体安装方式处理。压缩包还包含来源清单、构建报告、三份 OFL 许可证、Unicode 数据许可和 `ghostty.font.conf`。
 
 备份 Ghostty 配置，移除现有 `font-family`、`font-family-bold`、`font-family-italic`、`font-family-bold-italic` 和所有 `font-codepoint-map`，再加入包内 `ghostty.font.conf` 的内容。保留主题等其他设置。重载配置后新建窗口；未发现新字体时退出并重新启动 Ghostty。
 
@@ -27,17 +27,30 @@
   --sarasa /tmp/font-sources/sarasa/Sarasa-SuperTTC.ttc \
   --lilex-dir /tmp/font-sources/lilex \
   --juliamono-dir /tmp/font-sources/juliamono \
+  --emoji-data /tmp/font-sources/emoji-data.txt \
   --output-dir /tmp/terminal-fonts \
   --install-dir "$HOME/Library/Fonts"
 ```
 
 来源和产物目录必须不存在。`--install-dir` 可省略；指定后覆盖同家族、同样式的文件，拒绝覆盖无关或无效字体；先校验再逐文件原子替换。不自动修改 Ghostty。`--family` 可指定独立家族基础名，默认 `DCjanus Mono SC`，家族与文件名保持固定，内部标识包含由来源、转换脚本和布局库版本计算出的 BLAKE3 构建指纹。
 
+## Emoji 回退
+
+字体不内嵌彩色位图。构建时读取 Unicode 官方 `emoji-data.txt`，从四个样式的字符映射中移除具有 `Emoji_Presentation` 属性的码位，如 ✅ 和 ❌。每个样式实际移除的码位列在 `build-report.json` 的 `emoji_fallback` 中。数字、标点及 ✓、⚠、⚙ 等默认文本符号保留原映射。
+
+终端需要可用的 Emoji 回退字体。在 macOS 上通常由 Apple Color Emoji 显示，其他系统的样式可能不同。带变体选择符的序列（如 ⚠️）由应用和系统排版引擎处理。用以下样例检查前三行末尾的竖线是否对齐，并检查正文标点和连续图标。
+
+```sh
+printf '%s\n' '|中文测试|' '|✅❌✅❌|' '|12345678|' '你好，世界。测试：ABC！' '⚙ ⚙️ ⚠ ⚠️ 🚀 📦'
+```
+
 ## 上游更新与发布
 
 [terminal-fonts.toml](../terminal-fonts.toml) 固定已验收的来源 tag、资产名和 GitHub 提供的 SHA-256 摘要；`observed_latest` 单独记录已检查过的上游 latest 发布 ID。当前 Lilex 构建采用已验收的 `2.700`；上游较晚发布的 `2.630` 虽然版本号更低，代码实际更新，因此不根据版本号大小判断更新。
 
-每个 PR 都检查上游 latest 发布及固定版本附件摘要。新发布、资产被替换或查询失败都会让 CI 失败，不自动采用未经验收的字体。没有定时检查。
+清单中的 `[emoji]` 单独固定 Unicode 数据版本和 SHA-256。更新时同步核对 [Unicode 许可](../licenses/terminal-fonts/Unicode.txt) 及构建报告中的回退码位变化。
+
+每个 PR 都检查三套字体的上游 latest 发布及固定版本附件摘要。新发布、资产被替换或查询失败都会让 CI 失败，不自动采用未经验收的字体。没有定时检查。
 
 介入更新时：查看上游发布说明，修改构建 tag、资产名、摘要和成员路径，重新构建并验收四样式、编程连字、中文对齐与字符画；确认后更新 `observed_latest`。若有意继续采用旧版本，说明原因后仅更新检查基线。许可证随来源更新一起核对。
 
@@ -47,12 +60,12 @@
 
 ## 转换与验证
 
-- 替换 Lilex 实际包含的 U+0020–00FF、U+0100–024F、U+1E00–1EFF、U+2000–206F、U+20A0–20CF 字符，其余来自更纱。
+- 替换 Lilex 实际包含的 U+0020–00FF、U+0100–024F、U+1E00–1EFF、U+2000–206F、U+20A0–20CF 字符，其余基础轮廓来自更纱。
 - 由来源占宽计算终端网格。优先收紧西文侧边距并居中，过宽字形缩到单格的 96%，高度保持不变；中文、框线、块字符和更纱行高保持原样。
 - 编程连字符号和专用替代字形采用统一水平缩放，以保留连接几何。保留 GSUB，同步 MarkBase 锚点，移除重绘后的西文 hinting 和终端不用的竖排表。
-- 输出前检查西文单格、中文双格，以及连字开关下的轮廓、字符归属和 HarfBuzz 定位。保留两套来源的版权信息，并附完整 OFL 许可证。产物使用独立名称。
+- 输出前检查西文单格、中文双格，以及连字开关下的轮廓、字符归属和 HarfBuzz 定位。保留三套来源的版权信息，并附完整 OFL 许可证。产物使用独立名称。
 
-这是针对这两套静态 TrueType 字体的转换器，不是任意字体的通用合并器；新的 GPOS 结构或连字插入光标定位表会被拒绝。自动检查无法替代小字号、斜体边缘、粗体和框线的视觉验收。
+转换器针对上述固定来源设计；新的 GPOS 结构或连字插入光标定位表会被拒绝。自动检查无法替代小字号、斜体边缘、粗体和框线的视觉验收。
 
 用 ANSI 直接检查 Ghostty 的样式：
 

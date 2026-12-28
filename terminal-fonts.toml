@@ -25,3 +25,7 @@ asset = "JuliaMono-ttf.zip"
 sha256 = "bc7140ccf1cbd84ee66a4c00a41628ee0a531a241e521773bad25a10c5066795"
 observed_latest = 356084557
 members = ["JuliaMono-Regular.ttf", "JuliaMono-Bold.ttf", "JuliaMono-RegularItalic.ttf", "JuliaMono-BoldItalic.ttf"]
+
+[emoji]
+unicode = "16.0.0"
+sha256 = "f1365a5173eee18e1f98b240cdc492e84a25f1ce7e0c9d1094eb29c41a22696a"

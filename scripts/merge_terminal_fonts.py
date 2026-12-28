@@ -329,6 +329,20 @@ def replace_shortcut_symbols(font: TTFont, source: TTFont, width: int) -> None:
         font["hmtx"][glyph_name] = (width, replacement.xMin)
 
 
+def emoji_presentation(path: Path) -> set[int]:
+    """只选择默认以 Emoji 显示的码位，保留能组成 Emoji 的普通文本字符。"""
+    result = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        codes, _, prop = line.partition("#")[0].partition(";")
+        if prop.strip() != "Emoji_Presentation":
+            continue
+        first, _, last = codes.strip().partition("..")
+        result.update(range(int(first, 16), int(last or first, 16) + 1))
+    if not result:
+        raise ValueError("未找到 Emoji_Presentation 数据")
+    return result
+
+
 def verify(output: Path, latin: Path, target_width: int) -> None:
     """检查双格中文、单格西文和合并后的布局结果。"""
     with TTFont(output) as font, TTFont(latin) as source:
@@ -432,6 +446,15 @@ def main(
             exists=True, file_okay=False, readable=True, help="JuliaMono TTF 目录。"
         ),
     ],
+    emoji_data: Annotated[
+        Path,
+        typer.Option(
+            exists=True,
+            dir_okay=False,
+            readable=True,
+            help="Unicode 官方 emoji-data.txt。",
+        ),
+    ],
     output_dir: Annotated[
         Path, typer.Option(file_okay=False, help="输出目录；必须不存在，避免覆盖。")
     ],
@@ -471,10 +494,11 @@ def main(
         for path in source_paths.values():
             if not path.is_file():
                 raise typer.BadParameter(f"缺少 {path.name}", param_hint=option)
+    emoji = emoji_presentation(emoji_data)
     provenance = {
         "sources": [
             {"file": path.name, "blake3": digest(path)}
-            for path in [sarasa, *paths.values(), *symbol_paths.values()]
+            for path in [sarasa, *paths.values(), *symbol_paths.values(), emoji_data]
         ],
         "converter": digest(Path(__file__)),
         "dependencies": {name: version(name) for name in ("fonttools", "uharfbuzz")},
@@ -561,6 +585,12 @@ def main(
             merged["head"].created = cjk["head"].created
             merged["head"].modified = max(cjk["head"].modified, latin["head"].modified)
             merged["post"].isFixedPitch = 1
+            # 合并后只移除字符映射，保留字形 ID、轮廓和布局引用。
+            fallback = emoji.intersection(merged.getBestCmap())
+            for table in merged["cmap"].tables:
+                if table.isUnicode():
+                    for cp in fallback:
+                        table.cmap.pop(cp, None)
             rename(merged, family, style, notices, weight, build_id)
             filename = f"{re.sub(r'[^A-Za-z0-9]', '', family)}-{style}.ttf"
             output = staging / filename
@@ -578,6 +608,7 @@ def main(
                     "fit_counts": fit_counts,
                     "latin_width": width,
                     "cjk_width": width * 2,
+                    "emoji_fallback": [f"U+{cp:04X}" for cp in sorted(fallback)],
                     "glyphs": merged["maxp"].numGlyphs,
                     "blake3": digest(output),
                     "validation": "widths, outlines and HarfBuzz shaping passed",
@@ -606,7 +637,7 @@ def main(
             encoding="utf-8",
         )
     licenses = Path(__file__).resolve().parents[1] / "licenses" / "terminal-fonts"
-    for name in ("Lilex.txt", "Sarasa-Gothic.txt", "JuliaMono.txt"):
+    for name in ("Lilex.txt", "Sarasa-Gothic.txt", "JuliaMono.txt", "Unicode.txt"):
         shutil.copyfile(licenses / name, output_dir / name)
     (output_dir / "ghostty.font.conf").write_text(
         f'# 移除旧 font-codepoint-map 后使用。\nfont-family = ""\nfont-family = "{family}"\n',
