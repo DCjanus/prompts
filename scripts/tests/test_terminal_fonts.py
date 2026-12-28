@@ -18,7 +18,9 @@ from scripts import terminal_font_sources as sources
 def fixture_font(style: str, latin: bool) -> TTFont:
     """建立含宽字形、中文、连字和附加符锚点的最小来源。"""
     characters = set(
-        "".join(merge.SHAPING_SAMPLES) + "中文测试á" + merge.SHORTCUT_SYMBOLS
+        "".join(merge.SHAPING_SAMPLES)
+        + "中文测试á✅❌⚠✔📦🚀⭐"
+        + merge.SHORTCUT_SYMBOLS
     )
     cmap = {ord(char): f"u{ord(char):04X}" for char in sorted(characters)}
     names = [".notdef", *cmap.values(), "arrow"]
@@ -108,6 +110,15 @@ def test_build_repeatable_and_install_conflict(tmp_path):
         fixture_font(style, True).save(symbol_dir / f"JuliaMono-{symbol_style}.ttf")
     sarasa = tmp_path / "Sarasa-SuperTTC.ttc"
     collection.save(sarasa)
+    data = tmp_path / "emoji-data.txt"
+    data.write_text("""# Unicode fixture
+2705 ; Emoji_Presentation # check
+274C ; Emoji_Presentation
+1F4E6..1F680 ; Emoji_Presentation # inclusive
+26A0 ; Emoji
+2714 ; Emoji
+0030..0039 ; Emoji
+""")
     outputs = [tmp_path / "first", tmp_path / "second"]
     for output in outputs:
         result = CliRunner().invoke(
@@ -117,6 +128,8 @@ def test_build_repeatable_and_install_conflict(tmp_path):
                 str(sarasa),
                 "--lilex-dir",
                 str(latin_dir),
+                "--emoji-data",
+                str(data),
                 "--juliamono-dir",
                 str(symbol_dir),
                 "--output-dir",
@@ -129,7 +142,9 @@ def test_build_repeatable_and_install_conflict(tmp_path):
     ]
     assert reports[0] == reports[1]
     assert len(reports[0]["faces"]) == 4
+    assert (outputs[0] / "Unicode.txt").is_file()
     for face in reports[0]["faces"]:
+        assert face["emoji_fallback"] == ["U+2705", "U+274C", "U+1F4E6", "U+1F680"]
         assert (outputs[0] / face["file"]).read_bytes() == (
             outputs[1] / face["file"]
         ).read_bytes()
@@ -141,6 +156,11 @@ def test_build_repeatable_and_install_conflict(tmp_path):
             )
             assert reports[0]["build_id"] in font["name"].getDebugName(6)
             assert font["hmtx"][font.getBestCmap()[ord("中")]][0] == 1000
+            for table in font["cmap"].tables:
+                if table.isUnicode():
+                    assert not set(map(ord, "✅❌📦🚀")).intersection(table.cmap)
+            assert set(map(ord, "⚠✔⭐0123456789")) <= font.getBestCmap().keys()
+            assert not {"sbix", "CBDT", "CBLC"}.intersection(font.keys())
             for char in merge.SHORTCUT_SYMBOLS:
                 glyph_name = font.getBestCmap()[ord(char)]
                 left, bottom, right, top = bounds(font, char)
@@ -172,6 +192,8 @@ def test_build_repeatable_and_install_conflict(tmp_path):
             str(latin_dir),
             "--juliamono-dir",
             str(symbol_dir),
+            "--emoji-data",
+            str(data),
             "--output-dir",
             str(outputs[0]),
         ],
@@ -226,7 +248,13 @@ def test_fetch_checks_bytes_and_extracts_only_selected_members(tmp_path, monkeyp
     import zipfile
 
     fonts = sources.load_manifest(sources.DEFAULT_MANIFEST)
-    archives = {}
+    data = b"2705 ; Emoji_Presentation"
+    archives = {"emoji-data.txt": data}
+    manifest = tmp_path / "test.toml"
+    manifest.write_text(
+        f'[emoji]\nunicode = "16.0.0"\nsha256 = "{hashlib.sha256(data).hexdigest()}"\n'
+    )
+    args = ["fetch", "--manifest", str(manifest), "--output-dir"]
     for font in fonts:
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w") as archive:
@@ -255,19 +283,21 @@ def test_fetch_checks_bytes_and_extracts_only_selected_members(tmp_path, monkeyp
         lambda url, timeout: io.BytesIO(archives[url.rsplit("/", 1)[1]]),
     )
     output = tmp_path / "sources"
-    result = CliRunner().invoke(sources.app, ["fetch", "--output-dir", str(output)])
+    result = CliRunner().invoke(sources.app, [*args, str(output)])
     assert result.exit_code == 0, result.exception
     assert (output / "lilex/Lilex-Regular.ttf").read_bytes() == b"font fixture"
     assert not (tmp_path / "unexpected").exists()
-    assert (
-        CliRunner()
-        .invoke(sources.app, ["fetch", "--output-dir", str(output)])
-        .exit_code
-        != 0
-    )
+    assert CliRunner().invoke(sources.app, [*args, str(output)]).exit_code != 0
+    assert (output / "emoji-data.txt").read_bytes() == data
+    archives["emoji-data.txt"] = b"corrupt"
+    bad_data = tmp_path / "bad-data"
+    result = CliRunner().invoke(sources.app, [*args, str(bad_data)])
+    assert result.exit_code != 0
+    assert not bad_data.exists()
+    archives["emoji-data.txt"] = data
     archives[fonts[0]["asset"]] = b"corrupt"
     output = tmp_path / "bad"
-    result = CliRunner().invoke(sources.app, ["fetch", "--output-dir", str(output)])
+    result = CliRunner().invoke(sources.app, [*args, str(output)])
     assert result.exit_code != 0
     assert not output.exists()
 
@@ -357,6 +387,9 @@ tag = "v9.8.7"
 name = "lilex"
 repository = "mishamyrt/Lilex"
 tag = "2.777"
+
+[emoji]
+unicode = "16.0.0"
 """
     bundle = tmp_path / "terminal-fonts.zip"
     with zipfile.ZipFile(bundle, "w") as archive:
@@ -383,6 +416,7 @@ tag = "2.777"
     assert result.exit_code == 0, result.exception
     content = output.read_text()
     assert "## 上游来源" in content
+    assert "16.0.0/ucd/emoji/emoji-data.txt" in content
     assert "github.com/mishamyrt/Lilex/releases/tag/2.777" in content
     assert "github.com/be5invis/Sarasa-Gothic/releases/tag/v9.8.7" in content
     assert 'font-family = "DCjanus Mono SC"' in content
