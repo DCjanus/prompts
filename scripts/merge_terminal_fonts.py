@@ -586,6 +586,7 @@ def main(
             merged["head"].modified = max(cjk["head"].modified, latin["head"].modified)
             merged["post"].isFixedPitch = 1
             # 合并后只移除字符映射，保留字形 ID、轮廓和布局引用。
+            # 内嵌 sbix 的兼容性问题见 docs/terminal-fonts.md「为什么不内嵌彩色 Emoji」。
             fallback = emoji.intersection(merged.getBestCmap())
             for table in merged["cmap"].tables:
                 if table.isUnicode():
