@@ -80,10 +80,14 @@ jobs:
           cp rex-fonts/DCjanusMonoSC.ttc rex-fonts/Nerd-Fonts.txt terminal-fonts/
           cp rex-fonts/build-report.json terminal-fonts/collection-report.json
           zip -j terminal-fonts.zip terminal-fonts/*
+          (cd terminal-fonts && tar -cf - -- *) | xz -T1 --lzma2=preset=9,dict=256MiB > terminal-fonts.tar.xz
+          tar -dJf terminal-fonts.tar.xz -C terminal-fonts
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: terminal-fonts
-          path: terminal-fonts.zip
+          path: |
+            terminal-fonts.zip
+            terminal-fonts.tar.xz
           retention-days: 3
 
   publish:
@@ -109,12 +113,12 @@ jobs:
           ./scripts/terminal_font_sources.py notes --bundle terminal-fonts.zip \
             --commit "$GITHUB_SHA" --fingerprint "$FONT_INPUT_ID" --output release-notes.md
           if gh release view terminal-fonts-latest >/dev/null 2>&1; then
-            gh release upload terminal-fonts-latest terminal-fonts.zip --clobber
+            gh release upload terminal-fonts-latest terminal-fonts.zip terminal-fonts.tar.xz --clobber
             gh api --method PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/terminal-fonts-latest" \
               -f sha="$GITHUB_SHA" -F force=true >/dev/null
             gh release edit terminal-fonts-latest --title 'DCjanus Mono SC — latest' \
               --notes-file release-notes.md --latest=false
           else
-            gh release create terminal-fonts-latest terminal-fonts.zip --target "$GITHUB_SHA" \
+            gh release create terminal-fonts-latest terminal-fonts.zip terminal-fonts.tar.xz --target "$GITHUB_SHA" \
               --title 'DCjanus Mono SC — latest' --notes-file release-notes.md --latest=false
           fi

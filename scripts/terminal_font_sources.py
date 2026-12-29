@@ -124,16 +124,17 @@ def input_id(repository: Path) -> str:
 
 
 def release_is_current(payload: dict, fingerprint: str) -> bool:
-    """只有已发布、含字体包且构建输入一致的 release 才能复用。"""
+    """只有已发布、同时含 XZ 和 ZIP 字体包且构建输入一致的 release 才能复用。"""
     marker = f"<!-- terminal-font-inputs: {fingerprint} -->"
     return (
         payload.get("draft") is False
         and marker in (payload.get("body") or "")
-        and any(
-            asset.get("name") == "terminal-fonts.zip"
-            and asset.get("state") == "uploaded"
+        and {"terminal-fonts.zip", "terminal-fonts.tar.xz"}
+        <= {
+            asset.get("name")
             for asset in payload.get("assets", [])
-        )
+            if asset.get("state") == "uploaded"
+        }
     )
 
 
@@ -257,7 +258,7 @@ def notes(
             "",
             "## 安装与更新",
             "",
-            "下载 `terminal-fonts.zip`，包含四个 TTF、来源清单、构建报告、OFL 许可证和 Ghostty 配置片段。",
+            "优先下载 `terminal-fonts.tar.xz`，也可选用内容相同的 `terminal-fonts.zip`。包中包含四个 TTF、来源清单、构建报告、OFL 许可证和 Ghostty 配置片段。",
             "Rex 只需安装包内的 `DCjanusMonoSC.ttc`，按安装说明选择四个家族。",
             "",
             'macOS 将四个 TTF 覆盖安装到 `~/Library/Fonts/`。Ghostty 使用固定的 `font-family = "DCjanus Mono SC"`；更新后退出并重新启动，无需修改配置。',
