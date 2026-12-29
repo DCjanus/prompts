@@ -64,7 +64,7 @@ jobs:
       - name: Download verified sources
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ./scripts/terminal_font_sources.py fetch --output-dir font-sources
+        run: ./scripts/terminal_font_sources.py fetch --split --output-dir font-sources
       - name: Build and validate all four faces
         run: |
           ./scripts/merge_terminal_fonts.py \
@@ -72,6 +72,13 @@ jobs:
             --lilex-dir font-sources/lilex --juliamono-dir font-sources/juliamono \
             --emoji-data font-sources/emoji-data.txt --output-dir terminal-fonts
           cp terminal-fonts.toml terminal-fonts/
+          ./scripts/merge_terminal_fonts.py --split \
+            --nerd-font font-sources/nerd-fonts/SymbolsNerdFontMono-Regular.ttf \
+            --sarasa font-sources/sarasa/Sarasa-SuperTTC.ttc \
+            --lilex-dir font-sources/lilex --juliamono-dir font-sources/juliamono \
+            --emoji-data font-sources/emoji-data.txt --output-dir rex-fonts
+          cp rex-fonts/DCjanusMonoSC.ttc rex-fonts/Nerd-Fonts.txt terminal-fonts/
+          cp rex-fonts/build-report.json terminal-fonts/collection-report.json
           zip -j terminal-fonts.zip terminal-fonts/*
       - uses: actions/upload-artifact@v7.0.2
         with:

@@ -230,6 +230,8 @@ def notes(
         report = json.loads(archive.read("build-report.json"))
         manifest = tomllib.loads(archive.read("terminal-fonts.toml").decode())
         fonts = manifest["fonts"]
+        if "icons" in manifest:
+            fonts.append(manifest["icons"])
     lines = [
         f"{report['family']} 终端字体，包含 Regular、Bold、Italic、Bold Italic 四个样式。",
         "",
@@ -240,6 +242,7 @@ def notes(
         "lilex": "Lilex",
         "sarasa": "更纱黑体 Sarasa Gothic",
         "juliamono": "JuliaMono",
+        "nerd-fonts": "Nerd Fonts",
     }
     for font in fonts:
         url = f"https://github.com/{font['repository']}/releases/tag/{quote(font['tag'], safe='')}"
@@ -255,6 +258,7 @@ def notes(
             "## 安装与更新",
             "",
             "下载 `terminal-fonts.zip`，包含四个 TTF、来源清单、构建报告、OFL 许可证和 Ghostty 配置片段。",
+            "Rex 只需安装包内的 `DCjanusMonoSC.ttc`，按安装说明选择四个家族。",
             "",
             'macOS 将四个 TTF 覆盖安装到 `~/Library/Fonts/`。Ghostty 使用固定的 `font-family = "DCjanus Mono SC"`；更新后退出并重新启动，无需修改配置。',
             "",
@@ -293,11 +297,23 @@ def fetch(
     manifest: Annotated[
         Path, typer.Option(exists=True, dir_okay=False, help="来源版本清单。")
     ] = DEFAULT_MANIFEST,
+    split: Annotated[
+        bool, typer.Option("--split", help="同时下载分包版 Nerd Fonts 图标。")
+    ] = False,
 ) -> None:
     """下载固定版本，校验 SHA-256，仅解包所需字体；不自动追随 latest。"""
     if output_dir.exists():
         raise typer.BadParameter("输出目录已存在", param_hint="--output-dir")
     fonts = load_manifest(manifest)
+    if split:
+        icons = tomllib.loads(manifest.read_text())["icons"]
+        if (
+            icons["name"] != "nerd-fonts"
+            or icons["asset"] != "NerdFontsSymbolsOnly.zip"
+            or icons["repository"] != "ryanoasis/nerd-fonts"
+        ):
+            raise ValueError("无效的 Nerd Fonts 来源")
+        fonts = [*fonts, icons]
     with TemporaryDirectory(prefix="terminal-font-sources-") as temp:
         staging = Path(temp)
         for font in fonts:

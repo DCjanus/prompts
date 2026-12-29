@@ -96,7 +96,9 @@ def test_sidebearings_preserve_height_and_fill_grid():
     assert anchor.XCoordinate == 300
 
 
-def test_build_repeatable_and_install_conflict(tmp_path):
+@pytest.fixture
+def font_sources(tmp_path):
+    """构造两种构建模式共用的来源。"""
     latin_dir = tmp_path / "latin"
     latin_dir.mkdir()
     symbol_dir = tmp_path / "symbols"
@@ -119,6 +121,74 @@ def test_build_repeatable_and_install_conflict(tmp_path):
 2714 ; Emoji
 0030..0039 ; Emoji
 """)
+    return sarasa, latin_dir, symbol_dir, data
+
+
+@pytest.mark.parametrize("with_icons", [False, True])
+def test_split_families(tmp_path, font_sources, with_icons):
+    """验证分包家族四种样式的覆盖、回退顺序及 Emoji 排除。"""
+    sarasa, latin_dir, symbol_dir, data = font_sources
+    output = tmp_path / "split"
+    icon_path = tmp_path / "icons.ttf"
+    icon = fixture_font("Regular", True)
+    for table in icon["cmap"].tables:
+        table.cmap[0xE001] = table.cmap[ord("A")]
+    icon.save(icon_path)
+    for path in symbol_dir.glob("*.ttf"):
+        with TTFont(path) as symbols:
+            for table in symbols["cmap"].tables:
+                table.cmap[0xE001] = table.cmap[ord("A")]
+                table.cmap[0xE002] = table.cmap[ord("M")]
+            symbols.save(path)
+    result = CliRunner().invoke(
+        merge.app,
+        [
+            "--split",
+            *(["--nerd-font", str(icon_path)] if with_icons else []),
+            "--sarasa",
+            str(sarasa),
+            "--lilex-dir",
+            str(latin_dir),
+            "--juliamono-dir",
+            str(symbol_dir),
+            "--emoji-data",
+            str(data),
+            "--output-dir",
+            str(output),
+        ],
+    )
+    assert result.exit_code == 0, result.output + str(result.exception)
+    families = ["Latin", "Symbols", "CJK"]
+    required_sets = ["A0", merge.SHORTCUT_SYMBOLS + "\ue002", "中文"]
+    if with_icons:
+        families.append("Icons")
+        required_sets.append("\ue001")
+    else:
+        required_sets[1] += "\ue001"
+    report = json.loads((output / "build-report.json").read_text())
+    path = output / "DCjanusMonoSC.ttc"
+    assert report["collection"] == {"file": path.name, "blake3": merge.digest(path)}
+    with TTCollection(path) as ttc:
+        assert len(ttc.fonts) == len(families) * 4
+        assert len({f["name"].getDebugName(6) for f in ttc.fonts}) == len(ttc.fonts)
+    config = (output / "ghostty.font.conf").read_text().splitlines()
+    assert config[2:] == [
+        f'font-family = "DCjanus Mono SC {name}"' for name in families
+    ]
+    for style in merge.STYLES:
+        coverage = set()
+        for suffix, required in zip(families, required_sets, strict=True):
+            with TTFont(output / f"DCjanusMonoSC{suffix}-{style}.ttf") as font:
+                points = set(font.getBestCmap())
+                assert set(map(ord, required)) <= points
+                assert points.isdisjoint(coverage)
+                coverage.update(points)
+        assert coverage.isdisjoint(map(ord, "✅❌📦🚀"))
+
+
+def test_build_repeatable_and_install_conflict(tmp_path, font_sources):
+    """检查合并版构建可复现性及安装冲突处理。"""
+    sarasa, latin_dir, symbol_dir, data = font_sources
     outputs = [tmp_path / "first", tmp_path / "second"]
     for output in outputs:
         result = CliRunner().invoke(
@@ -242,9 +312,14 @@ def test_cli_help_and_invalid_paths():
     )
 
 
-def test_fetch_checks_bytes_and_extracts_only_selected_members(tmp_path, monkeypatch):
+@pytest.mark.parametrize("split", [False, True])
+def test_fetch_checks_bytes_and_extracts_only_selected_members(
+    tmp_path, monkeypatch, split
+):
+    """验证两种模式的固定来源下载与成员白名单。"""
     import hashlib
     import io
+    import tomllib
     import zipfile
 
     fonts = sources.load_manifest(sources.DEFAULT_MANIFEST)
@@ -255,6 +330,10 @@ def test_fetch_checks_bytes_and_extracts_only_selected_members(tmp_path, monkeyp
         f'[emoji]\nunicode = "16.0.0"\nsha256 = "{hashlib.sha256(data).hexdigest()}"\n'
     )
     args = ["fetch", "--manifest", str(manifest), "--output-dir"]
+    if split:
+        icons = tomllib.loads(sources.DEFAULT_MANIFEST.read_text())["icons"]
+        fonts.append(icons)
+        args.insert(1, "--split")
     for font in fonts:
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w") as archive:
@@ -263,7 +342,12 @@ def test_fetch_checks_bytes_and_extracts_only_selected_members(tmp_path, monkeyp
             archive.writestr("../../unexpected", b"excluded")
         archives[font["asset"]] = buffer.getvalue()
         font["sha256"] = hashlib.sha256(buffer.getvalue()).hexdigest()
-    monkeypatch.setattr(sources, "load_manifest", lambda path: fonts)
+    if split:
+        with manifest.open("a") as stream:
+            stream.write("[icons]\n")
+            for key, value in icons.items():
+                stream.write(f"{key} = {json.dumps(value)}\n")
+    monkeypatch.setattr(sources, "load_manifest", lambda path: fonts[:3])
     monkeypatch.setattr(
         sources,
         "release",
@@ -286,6 +370,7 @@ def test_fetch_checks_bytes_and_extracts_only_selected_members(tmp_path, monkeyp
     result = CliRunner().invoke(sources.app, [*args, str(output)])
     assert result.exit_code == 0, result.exception
     assert (output / "lilex/Lilex-Regular.ttf").read_bytes() == b"font fixture"
+    assert (output / "nerd-fonts/SymbolsNerdFontMono-Regular.ttf").is_file() == split
     assert not (tmp_path / "unexpected").exists()
     assert CliRunner().invoke(sources.app, [*args, str(output)]).exit_code != 0
     assert (output / "emoji-data.txt").read_bytes() == data

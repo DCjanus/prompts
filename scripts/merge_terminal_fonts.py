@@ -12,6 +12,8 @@
 # ///
 
 
+"""构建合并版或按字符来源拆分的终端字体。"""
+
 from __future__ import annotations
 
 import copy
@@ -34,6 +36,7 @@ from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTCollection, TTFont
+from fontTools.ttLib.scaleUpem import scale_upem
 from rich.console import Console
 
 app = typer.Typer(add_completion=False, pretty_exceptions_show_locals=False)
@@ -420,6 +423,121 @@ def rename(
     font["head"].macStyle = (1 if bold else 0) | (2 if italic else 0)
 
 
+def copy_line_metrics(font: TTFont, metrics, os2) -> None:
+    """让主字体沿用更纱的行高。"""
+    for attr in ("ascent", "descent", "lineGap"):
+        setattr(font["hhea"], attr, getattr(metrics, attr))
+    for attr in (
+        "sTypoAscender",
+        "sTypoDescender",
+        "sTypoLineGap",
+        "usWinAscent",
+        "usWinDescent",
+    ):
+        setattr(font["OS/2"], attr, getattr(os2, attr))
+
+
+def pack_collection(directory: Path, reports: list[dict], family: str) -> dict:
+    """把分包字体封装为单个 TTC，逐面回读核对名称和字符归属。"""
+    path = directory / (re.sub("[^A-Za-z0-9]", "", family) + ".ttc")
+    with TTCollection() as collection:
+        for report in reports:
+            collection.fonts.append(
+                TTFont(directory / report["file"], recalcTimestamp=False)
+            )
+        collection.save(path, shareTables=True)
+        with TTCollection(path, lazy=True) as saved:
+            for original, face in zip(collection.fonts, saved.fonts, strict=True):
+                if (
+                    original["name"].getDebugName(6) != face["name"].getDebugName(6)
+                    or original.getBestCmap() != face.getBestCmap()
+                ):
+                    raise ValueError("TTC 字体名称或映射不一致")
+    return {"file": path.name, "blake3": digest(path)}
+
+
+def split_faces(
+    latin,
+    symbols,
+    cjk,
+    selected,
+    emoji,
+    factor,
+    family,
+    style,
+    build_id,
+    staging,
+    icon_font,
+):
+    """按来源拆分互斥的字符集合，保留连字依赖并回读验证映射。"""
+    shortcuts = set(map(ord, SHORTCUT_SYMBOLS))
+    # 已发布的字符优先沿用原来源。未覆盖的私用区冲突优先使用 Nerd Fonts。
+    cjk_points = set(cjk.getBestCmap())
+    latin_points = set(latin.getBestCmap())
+    symbol_points = set(symbols.getBestCmap())
+    western = (selected | (latin_points - cjk_points)) - emoji - shortcuts
+    remaining = cjk_points - western - shortcuts - emoji
+    occupied = western | remaining | shortcuts | emoji
+    icons = set(icon_font.getBestCmap()) - {0, 32, 160} if icon_font else set()
+    icon_points = icons - occupied
+    extended = shortcuts | (symbol_points - occupied - icons)
+    expected = (cjk_points | latin_points | symbol_points | icons) - emoji
+    if (western | remaining | extended | icon_points) != expected:
+        raise ValueError(f"{style} 字符分配不完整")
+    layers = [
+        ("Latin", latin, western),
+        ("Symbols", symbols, extended),
+        ("CJK", cjk, remaining),
+    ]
+    if icon_points:
+        layers.append(("Icons", icon_font, icon_points))
+    reports = []
+    for suffix, font, points in layers:
+        name = f"{family} {suffix}"
+        notices = {
+            key: value
+            for key in (0, 13, 14)
+            if (value := font["name"].getDebugName(key))
+        }
+        subset_font(font, points)
+        # 字形别名可能让子集保留额外映射，按分配表收紧，避免截走后层字符。
+        for table in font["cmap"].tables:
+            if table.isUnicode():
+                for cp in table.cmap.keys() - points:
+                    del table.cmap[cp]
+        if font is latin:
+            fit_sidebearings(font, factor)
+            copy_line_metrics(font, cjk["hhea"], cjk["OS/2"])
+        elif font is symbols:
+            source = copy.deepcopy(font)
+            scale_upem(font, cjk["head"].unitsPerEm)
+            copy_line_metrics(font, cjk["hhea"], cjk["OS/2"])
+            replace_shortcut_symbols(
+                font, source, cjk["hmtx"][cjk.getBestCmap()[ord("A")]][0]
+            )
+        rename(font, name, style, notices, latin["OS/2"].usWeightClass, build_id)
+        font.recalcTimestamp = False
+        font["post"].isFixedPitch = 1
+        output = staging / (re.sub("[^A-Za-z0-9]", "", name) + f"-{style}.ttf")
+        font.save(output)
+        with TTFont(output) as saved:
+            if set(saved.getBestCmap()) != points:
+                raise ValueError(
+                    f"{name} {style} 字符集合不匹配 {sorted(set(saved.getBestCmap()) ^ points)[:15]}"
+                )
+            reports.append(
+                {
+                    "family": name,
+                    "codepoints": len(points),
+                    "style": style,
+                    "file": output.name,
+                    "glyphs": saved["maxp"].numGlyphs,
+                    "blake3": digest(output),
+                }
+            )
+    return reports
+
+
 @app.command()
 def main(
     sarasa: Annotated[
@@ -461,6 +579,17 @@ def main(
     family: Annotated[
         str, typer.Option(help="固定家族名（含 ASCII 字母）；更新无需修改 Ghostty。")
     ] = "DCjanus Mono SC",
+    nerd_font: Annotated[
+        Path | None,
+        typer.Option(
+            exists=True,
+            dir_okay=False,
+            help="分包版可选的 SymbolsNerdFontMono-Regular.ttf。",
+        ),
+    ] = None,
+    split: Annotated[
+        bool, typer.Option("--split", help="拆分为 Latin、Symbols、CJK 三个回退家族。")
+    ] = False,
     install_dir: Annotated[
         Path | None,
         typer.Option(
@@ -470,7 +599,7 @@ def main(
 ) -> None:
     """合并 Lilex、更纱和 JuliaMono，保留中文、框线及编程连字。
 
-    生成四个静态 TTF、构建报告、许可证及 Ghostty 配置片段。
+    默认生成四个静态 TTF，--split 为每个来源生成独立家族。
     家族名和文件名固定；内部标识随构建变化，不修改 Ghostty 配置。
     """
     if output_dir.exists():
@@ -481,6 +610,8 @@ def main(
         raise typer.BadParameter(
             "家族名需包含 ASCII 字母，且不超过 40 字符", param_hint="--family"
         )
+    if nerd_font and not split:
+        raise typer.BadParameter("仅 --split 支持图标字体", param_hint="--nerd-font")
     paths = {style: lilex_dir / f"Lilex-{style}.ttf" for style in STYLES}
     symbol_paths = {
         style: juliamono_dir
@@ -504,6 +635,10 @@ def main(
         "dependencies": {name: version(name) for name in ("fonttools", "uharfbuzz")},
         "family_base": family,
     }
+    if nerd_font:
+        provenance["sources"].append(
+            {"file": nerd_font.name, "blake3": digest(nerd_font)}
+        )
     build_id = blake3(json.dumps(provenance, sort_keys=True).encode()).hexdigest()[:12]
     collection = TTCollection(sarasa, lazy=True)
     faces = {}
@@ -536,6 +671,24 @@ def main(
                 if any(start <= cp <= end for start, end in LATIN_RANGES)
             }
             with TTFont(symbol_paths[style]) as symbols:
+                if split:
+                    reports.extend(
+                        split_faces(
+                            latin,
+                            symbols,
+                            cjk,
+                            selected,
+                            emoji,
+                            factor,
+                            family,
+                            style,
+                            build_id,
+                            staging,
+                            TTFont(nerd_font) if nerd_font else None,
+                        )
+                    )
+                    latin.close()
+                    continue
                 replace_shortcut_symbols(cjk, symbols, width)
                 symbol_notices = {
                     n: symbols["name"].getDebugName(n) for n in (0, 13, 14)
@@ -569,17 +722,7 @@ def main(
             cjk.save(cjk_path)
             latin.save(latin_path)
             merged = Merger().merge([str(cjk_path), str(latin_path)])
-            # 保留更纱的行高；防止 Merger 自动选用 Lilex 的更大行高。
-            for attr in ("ascent", "descent", "lineGap"):
-                setattr(merged["hhea"], attr, getattr(metrics, attr))
-            for attr in (
-                "sTypoAscender",
-                "sTypoDescender",
-                "sTypoLineGap",
-                "usWinAscent",
-                "usWinDescent",
-            ):
-                setattr(merged["OS/2"], attr, getattr(os2, attr))
+            copy_line_metrics(merged, metrics, os2)
             merged["post"].italicAngle = latin["post"].italicAngle
             merged.recalcTimestamp = False
             merged["head"].created = cjk["head"].created
@@ -622,6 +765,8 @@ def main(
             (output_dir / report["file"]).write_bytes(
                 (staging / report["file"]).read_bytes()
             )
+        if split:
+            provenance["collection"] = pack_collection(output_dir, reports, family)
         (output_dir / "build-report.json").write_text(
             json.dumps(
                 {
@@ -629,7 +774,9 @@ def main(
                     "build_id": build_id,
                     "faces": reports,
                     **provenance,
-                    "notes": "收紧西文侧边距；保留中文与行高；移除西文 hinting。",
+                    "notes": "按配置文件顺序回退，默认 Emoji 交给系统。"
+                    if split
+                    else "收紧西文侧边距；保留中文与行高；移除西文 hinting。",
                 },
                 ensure_ascii=False,
                 indent=2,
@@ -640,8 +787,17 @@ def main(
     licenses = Path(__file__).resolve().parents[1] / "licenses" / "terminal-fonts"
     for name in ("Lilex.txt", "Sarasa-Gothic.txt", "JuliaMono.txt", "Unicode.txt"):
         shutil.copyfile(licenses / name, output_dir / name)
+    families = (
+        [family + " " + suffix for suffix in ("Latin", "Symbols", "CJK")]
+        if split
+        else [family]
+    )
+    if nerd_font:
+        families.append(f"{family} Icons")
+        shutil.copyfile(licenses / "Nerd-Fonts.txt", output_dir / "Nerd-Fonts.txt")
     (output_dir / "ghostty.font.conf").write_text(
-        f'# 移除旧 font-codepoint-map 后使用。\nfont-family = ""\nfont-family = "{family}"\n',
+        '# 移除旧 font-codepoint-map 后使用。\nfont-family = ""\n'
+        + "".join(f'font-family = "{name}"\n' for name in families),
         encoding="utf-8",
     )
     collection.close()
