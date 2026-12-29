@@ -10,7 +10,7 @@
 
 ## 下载与安装
 
-从 [固定字体 release](https://github.com/DCjanus/prompts/releases/tag/terminal-fonts-latest) 下载 `terminal-fonts.zip`。解压后将四个 `.ttf` 安装到 macOS 的 `~/Library/Fonts/`；其他系统按其字体安装方式处理。压缩包还包含来源清单、构建报告、三份 OFL 许可证、Unicode 数据许可和 `ghostty.font.conf`。
+从 [固定字体 release](https://github.com/DCjanus/prompts/releases/tag/terminal-fonts-latest) 下载 `terminal-fonts.tar.xz`，使用 `tar -xf terminal-fonts.tar.xz` 解压。旧版工具可以继续下载内容相同的 `terminal-fonts.zip`。解压后将四个 `.ttf` 安装到 macOS 的 `~/Library/Fonts/`；其他系统按其字体安装方式处理。压缩包还包含来源清单、构建报告、三份 OFL 许可证、Unicode 数据许可和 `ghostty.font.conf`。
 
 备份 Ghostty 配置，移除现有 `font-family`、`font-family-bold`、`font-family-italic`、`font-family-bold-italic` 和所有 `font-codepoint-map`，再加入包内 `ghostty.font.conf` 的内容。保留主题等其他设置。重载配置后新建窗口；未发现新字体时退出并重新启动 Ghostty。
 
@@ -90,7 +90,7 @@ printf '%s\n' '|中文测试|' '|✅❌✅❌|' '|12345678|' '你好，世界。
 
 每个 PR 的上游检查仅调用少量 GitHub API；使用自动提供的 `GITHUB_TOKEN`，无需配置个人 Token、variable 或 secret。PR 未修改来源清单、转换/下载脚本、许可证或字体 workflow 时，跳过字体构建。相关输入与现有 release 指纹一致时也跳过构建及发布。更新 PR 的新提交会取消同一个 PR 的旧构建。
 
-确需构建时，CI 下载并验证来源、构建合并版和分包 TTC，并回读校验。PR 仅提供保留三天的构建 artifact；默认分支成功构建后覆盖固定 `terminal-fonts-latest` release 的 `terminal-fonts.zip`，不创建版本号 release，也不累积字体附件。中文 release 正文从实际构建包读取上游版本，并链接对应发布、构建提交与安装说明。手动触发仅在默认分支发布。发布需仓库允许 `GITHUB_TOKEN` 写入 contents，并允许可更新的 release；不要为该滚动 release 启用不可变发布。
+确需构建时，CI 下载并验证来源、构建合并版和分包 TTC，并回读校验。PR 仅提供保留三天的构建 artifact；默认分支成功构建后覆盖固定 `terminal-fonts-latest` release 的 `terminal-fonts.tar.xz` 和 `terminal-fonts.zip`，不创建版本号 release，也不累积字体附件。中文 release 正文从实际构建包读取上游版本，并链接对应发布、构建提交与安装说明。手动触发仅在默认分支发布。发布需仓库允许 `GITHUB_TOKEN` 写入 contents，并允许可更新的 release；不要为该滚动 release 启用不可变发布。
 
 ## 转换与验证
 

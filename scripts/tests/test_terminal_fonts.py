@@ -396,9 +396,16 @@ def test_ci_skips_unrelated_or_published_inputs(tmp_path, monkeypatch):
     payload = {
         "draft": False,
         "body": f"<!-- terminal-font-inputs: {fingerprint} -->",
-        "assets": [{"name": "terminal-fonts.zip", "state": "uploaded"}],
+        "assets": [
+            {"name": name, "state": "uploaded"}
+            for name in ("terminal-fonts.zip", "terminal-fonts.tar.xz")
+        ],
     }
     assert sources.release_is_current(payload, fingerprint)
+    for asset in payload["assets"]:
+        assert not sources.release_is_current(
+            {**payload, "assets": [asset]}, fingerprint
+        )
     assert not sources.release_is_current(payload, "different")
     assert not sources.release_is_current({**payload, "assets": []}, fingerprint)
     assert not sources.release_is_current({**payload, "draft": True}, fingerprint)
