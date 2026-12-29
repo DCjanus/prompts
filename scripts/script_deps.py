@@ -5,7 +5,7 @@
 # dependencies = [
 #     "packaging>=26.4",
 #     "rich>=15.0.0",
-#     "typer>=0.30.1",
+#     "typer>=0.30.3",
 # ]
 # ///
 
