@@ -3,7 +3,7 @@
 # /// script
 # requires-python = ">=3.15"
 # dependencies = [
-#     "typer>=0.30.1",
+#     "typer>=0.30.3",
 # ]
 # ///
 

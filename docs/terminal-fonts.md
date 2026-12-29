@@ -34,6 +34,31 @@
 
 来源和产物目录必须不存在。`--install-dir` 可省略；指定后覆盖同家族、同样式的文件，拒绝覆盖无关或无效字体；先校验再逐文件原子替换。不自动修改 Ghostty。`--family` 可指定独立家族基础名，默认 `DCjanus Mono SC`，家族与文件名保持固定，内部标识包含由来源、转换脚本和布局库版本计算出的 BLAKE3 构建指纹。
 
+## 在 macOS Rex 中试用分包版
+
+分包版把字符归属写进字体的 Unicode 映射。同一样式下每个码位只在一个家族中出现，Rex 无需配置码位范围。固定 release 同时提供合并版和分包版，两个版本可以同时安装。
+
+```sh
+./scripts/terminal_font_sources.py fetch --split --output-dir /tmp/split-sources
+./scripts/merge_terminal_fonts.py --split \
+  --sarasa /tmp/split-sources/sarasa/Sarasa-SuperTTC.ttc \
+  --lilex-dir /tmp/split-sources/lilex \
+  --juliamono-dir /tmp/split-sources/juliamono \
+  --nerd-font /tmp/split-sources/nerd-fonts/SymbolsNerdFontMono-Regular.ttf \
+  --emoji-data /tmp/split-sources/emoji-data.txt \
+  --output-dir /tmp/split-fonts
+```
+
+从发布包或上述输出目录只安装 `DCjanusMonoSC.ttc`，不要同时安装分包目录中的单独 TTF。在 Rex 的 Settings → Terminal 中将主字体设为 `DCjanus Mono SC Latin`（Lilex），在 Advanced Font Settings → Fallback fonts 中依次添加以下家族。
+
+1. `DCjanus Mono SC Symbols` 提供 JuliaMono 的 `⇧⌘⇪⌫⌦` 及其余来源未覆盖的字符。
+2. `DCjanus Mono SC CJK` 提供更纱 Term SC 的中文、框线及原有符号，保留可选的双格替代特性 `WWID`。
+3. `DCjanus Mono SC Icons` 补齐 [Nerd Fonts](https://github.com/ryanoasis/nerd-fonts) 图标。四个样式沿用同一套 Mono Regular 轮廓。来源与许可见 [Nerd-Fonts.txt](../licenses/terminal-fonts/Nerd-Fonts.txt)。
+
+保留合并版的字符归属，新增的 Nerd Fonts 与 JuliaMono 重叠码位优先使用图标。省略 `--nerd-font` 时生成前三个家族，重叠部分回归 JuliaMono。默认 Emoji 交给系统。
+
+macOS Rex 实测，显式添加 Apple Color Emoji 和让系统自动回退的样例效果一致。用 Noto 位图生成独立的 `sbix` 测试字体时，Core Text 可绘制的 ✅❌🚀📦 等字符在 Rex 后备列表中会占位但留白。遇到空白先移除第三方彩色后备字体。要恢复合并版，选回 `DCjanus Mono SC` 并恢复原后备列表。
+
 ## Emoji 回退
 
 字体不内嵌彩色位图。构建时读取 Unicode 官方 `emoji-data.txt`，从四个样式的字符映射中移除具有 `Emoji_Presentation` 属性的码位，如 ✅ 和 ❌。每个样式实际移除的码位列在 `build-report.json` 的 `emoji_fallback` 中。数字、标点及 ✓、⚠、⚙ 等默认文本符号保留原映射。
@@ -65,7 +90,7 @@ printf '%s\n' '|中文测试|' '|✅❌✅❌|' '|12345678|' '你好，世界。
 
 每个 PR 的上游检查仅调用少量 GitHub API；使用自动提供的 `GITHUB_TOKEN`，无需配置个人 Token、variable 或 secret。PR 未修改来源清单、转换/下载脚本、许可证或字体 workflow 时，跳过字体构建。相关输入与现有 release 指纹一致时也跳过构建及发布。更新 PR 的新提交会取消同一个 PR 的旧构建。
 
-确需构建时，CI 才下载并验证来源、生成四样式字体并验证布局。PR 仅提供保留三天的构建 artifact；默认分支成功构建后覆盖固定 `terminal-fonts-latest` release 的 `terminal-fonts.zip`，不创建版本号 release，也不累积字体附件。中文 release 正文从实际构建包读取上游版本，并链接对应发布、构建提交与安装说明。手动触发仅在默认分支发布。发布需仓库允许 `GITHUB_TOKEN` 写入 contents，并允许可更新的 release；不要为该滚动 release 启用不可变发布。
+确需构建时，CI 下载并验证来源、构建合并版和分包 TTC，并回读校验。PR 仅提供保留三天的构建 artifact；默认分支成功构建后覆盖固定 `terminal-fonts-latest` release 的 `terminal-fonts.zip`，不创建版本号 release，也不累积字体附件。中文 release 正文从实际构建包读取上游版本，并链接对应发布、构建提交与安装说明。手动触发仅在默认分支发布。发布需仓库允许 `GITHUB_TOKEN` 写入 contents，并允许可更新的 release；不要为该滚动 release 启用不可变发布。
 
 ## 转换与验证
 

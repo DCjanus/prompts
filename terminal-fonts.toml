@@ -29,3 +29,12 @@ members = ["JuliaMono-Regular.ttf", "JuliaMono-Bold.ttf", "JuliaMono-RegularItal
 [emoji]
 unicode = "16.0.0"
 sha256 = "f1365a5173eee18e1f98b240cdc492e84a25f1ce7e0c9d1094eb29c41a22696a"
+
+# 仅 fetch --split 下载，合并版不内置图标。
+[icons]
+name = "nerd-fonts"
+repository = "ryanoasis/nerd-fonts"
+tag = "v3.5.1"
+asset = "NerdFontsSymbolsOnly.zip"
+sha256 = "fdca3682534f6f65e1ccb2345b0362ccf67d9b8eca7c8025330946e93e2473bc"
+members = ["SymbolsNerdFontMono-Regular.ttf"]
